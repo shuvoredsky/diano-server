@@ -23,22 +23,34 @@ describe('Analytics Module Integration Tests', () => {
   const cleanupRefundIds: string[] = [];
   const cleanupPaymentIds: string[] = [];
 
+  // Fixed isolated Asia/Dhaka date window (2024-06-15 12:00:00 BST = 06:00:00 UTC)
+  // Prevents leftover rows from other integration suites affecting exact KPI assertions
+  const FIXTURE_DATE_STR = '2024-06-15';
+  const FIXTURE_QUERY = `period=custom&from=${FIXTURE_DATE_STR}&to=${FIXTURE_DATE_STR}`;
+  const fixtureTimestamp = new Date('2024-06-15T06:00:00.000Z');
+
   beforeAll(async () => {
-    // 0. Clean up residual test orders and ensure COGS integrity
+    // 0. Clean up any residual ORD-ANL-* fixtures from an interrupted previous run
+    await prisma.refund.deleteMany({
+      where: { order: { orderNumber: { startsWith: 'ORD-ANL-' } } },
+    }).catch(() => {});
+    await prisma.payment.deleteMany({
+      where: { order: { orderNumber: { startsWith: 'ORD-ANL-' } } },
+    }).catch(() => {});
     await prisma.orderItem.deleteMany({
       where: { order: { orderNumber: { startsWith: 'ORD-ANL-' } } },
     }).catch(() => {});
     await prisma.order.deleteMany({
       where: { orderNumber: { startsWith: 'ORD-ANL-' } },
     }).catch(() => {});
-    await prisma.orderItem.updateMany({
+    await prisma.expense.deleteMany({
       where: {
-        OR: [{ costPrice: null }, { costPrice: { lte: 0 } }],
-        order: {
-          status: { in: ['CONFIRMED', 'PROCESSING', 'PACKED', 'SHIPPED', 'DELIVERED', 'RETURNED', 'REFUNDED'] },
+        date: {
+          gte: new Date('2024-06-14T18:00:00.000Z'),
+          lte: new Date('2024-06-15T17:59:59.999Z'),
         },
+        note: 'High-grade protective bubble wrap',
       },
-      data: { costPrice: 900.0 },
     }).catch(() => {});
 
     // 1. Setup Auth
@@ -123,8 +135,8 @@ describe('Analytics Module Integration Tests', () => {
       },
     });
 
-    // 3. Seed Orders for TODAY (Asia/Dhaka)
-    const now = new Date();
+    // 3. Seed Orders for fixed Asia/Dhaka date window (2024-06-15)
+    const now = fixtureTimestamp;
     const order1Number = `ORD-ANL-1-${Date.now()}`;
     const order1 = await prisma.order.create({
       data: {
@@ -307,71 +319,71 @@ describe('Analytics Module Integration Tests', () => {
     expect(res.status).toBe(403);
   });
 
-  it('computes exact financial and order KPIs in /overview for today', async () => {
+  it('computes exact financial and order KPIs in /overview for isolated Asia/Dhaka date window', async () => {
     const res = await request(app)
-      .get('/api/v1/admin/analytics/overview?period=today')
+      .get(`/api/v1/admin/analytics/overview?${FIXTURE_QUERY}`)
       .set('Authorization', adminToken);
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
 
     const cards = res.body.data.cards;
-    // grossSales: Order 1 (3000) + Order 2 (1500) = 4500 (Cancelled Order 3 excluded!)
-    expect(cards.grossSales.current).toBeGreaterThanOrEqual(4500);
-
-    // discounts: Order 1 had 200 discount
-    expect(cards.discounts?.current || res.body.data.cards.netSales.current).toBeDefined();
-
-    // netSales = grossSales (4500) - discounts (200) - completed refund (300) = 4000
-    expect(cards.netSales.current).toBeGreaterThanOrEqual(4000);
-
-    // deliveredSales: Order 2 was DELIVERED today with grandTotal 1560
-    expect(cards.deliveredSales.current).toBeGreaterThanOrEqual(1560);
-
-    // COGS is 100% complete so grossProfit is not null
-    expect(cards.grossProfit.current).not.toBeNull();
-    expect(cards.netProfit.current).not.toBeNull();
-
-    // Cancellation rate: 1 cancelled out of at least 3 orders
-    expect(cards.cancellationRate.current).toBeGreaterThan(0);
+    // Order 1 (3000) + Order 2 (1500) = 4500 (Cancelled Order 3 excluded)
+    expect(cards.grossSales.current).toBe(4500);
+    // netSales = grossSales (4500) - discount (200) - completed refund (300) = 4000
+    expect(cards.netSales.current).toBe(4000);
+    // deliveredSales: Order 2 DELIVERED grandTotal = 1560
+    expect(cards.deliveredSales.current).toBe(1560);
+    // totalOrders: 3 (Order 1 + Order 2 + Cancelled Order 3), itemsSold: 2 + 1 = 3
+    expect(cards.totalOrders.current).toBe(3);
+    expect(cards.itemsSold.current).toBe(3);
+    // COGS = (2 * 900) + (1 * 900) = 2700 -> grossProfit = 4000 - 2700 = 1300
+    expect(cards.grossProfit.current).toBe(1300);
+    // netProfit = grossProfit (1300) - expense (400) - paymentFee (35) = 865
+    expect(cards.netProfit.current).toBe(865);
+    // Cancellation rate: 1 / 3 = 33.33%
+    expect(cards.cancellationRate.current).toBe(33.33);
   });
 
   it('strips financial KPIs when user has analytics:view but lacks analytics:view_finance', async () => {
     const res = await request(app)
-      .get('/api/v1/admin/analytics/overview?period=today')
+      .get(`/api/v1/admin/analytics/overview?${FIXTURE_QUERY}`)
       .set('Authorization', viewerToken);
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
 
     const cards = res.body.data.cards;
-    // Sales and orders remain visible
-    expect(cards.grossSales.current).not.toBeNull();
-    expect(cards.totalOrders.current).not.toBeNull();
+    expect(cards.grossSales.current).toBe(4500);
+    expect(cards.totalOrders.current).toBe(3);
 
     // Financial profit cards MUST BE STRIPPED (null)
     expect(cards.grossProfit).toBeNull();
     expect(cards.netProfit).toBeNull();
   });
 
-  it('retrieves detailed revenue breakdown and strips finance columns for viewer', async () => {
+  it('retrieves exact revenue breakdown and strips finance columns for viewer', async () => {
     // Admin request
     const adminRes = await request(app)
-      .get('/api/v1/admin/analytics/revenue?period=today')
+      .get(`/api/v1/admin/analytics/revenue?${FIXTURE_QUERY}`)
       .set('Authorization', adminToken);
 
     expect(adminRes.status).toBe(200);
-    expect(adminRes.body.data.cogs).toBeDefined();
-    expect(adminRes.body.data.grossProfit).toBeDefined();
-    expect(adminRes.body.data.expenses.total).toBeGreaterThanOrEqual(400);
+    expect(adminRes.body.data.grossSales).toBe(4500);
+    expect(adminRes.body.data.netSales).toBe(4000);
+    expect(adminRes.body.data.cogs).toBe(2700);
+    expect(adminRes.body.data.grossProfit).toBe(1300);
+    expect(adminRes.body.data.expenses.total).toBe(400);
+    expect(adminRes.body.data.paymentFees).toBe(35);
+    expect(adminRes.body.data.netProfit).toBe(865);
 
     // Viewer request (financial fields stripped)
     const viewerRes = await request(app)
-      .get('/api/v1/admin/analytics/revenue?period=today')
+      .get(`/api/v1/admin/analytics/revenue?${FIXTURE_QUERY}`)
       .set('Authorization', viewerToken);
 
     expect(viewerRes.status).toBe(200);
-    expect(viewerRes.body.data.grossSales).toBeDefined();
+    expect(viewerRes.body.data.grossSales).toBe(4500);
     expect(viewerRes.body.data.cogs).toBeUndefined();
     expect(viewerRes.body.data.grossProfit).toBeUndefined();
     expect(viewerRes.body.data.expenses).toBeUndefined();
