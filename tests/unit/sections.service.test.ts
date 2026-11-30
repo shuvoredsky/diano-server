@@ -296,5 +296,29 @@ describe('SectionsService (Unit Tests with Mocked Repository)', () => {
       expect(res[0].id).toBe('sec-active');
     });
   });
+
+  describe('reorderSections cycle protection', () => {
+    it('rejects self-parenting during bulk reorder', async () => {
+      await expect(
+        service.reorderSections(
+          [{ id: 'sec-root', displayOrder: 1, parentId: 'sec-root' }],
+          mockAdminActor,
+        ),
+      ).rejects.toThrow('A section cannot be its own parent');
+      expect(mockRepo.reorder).not.toHaveBeenCalled();
+    });
+
+    it('rejects assigning a descendant as parent during bulk reorder', async () => {
+      vi.spyOn(mockRepo, 'getDescendantIds').mockResolvedValue(['sec-child', 'sec-grandchild']);
+
+      await expect(
+        service.reorderSections(
+          [{ id: 'sec-root', displayOrder: 1, parentId: 'sec-grandchild' }],
+          mockAdminActor,
+        ),
+      ).rejects.toThrow('Cannot set a descendant section as parent (cyclic hierarchy blocked)');
+      expect(mockRepo.reorder).not.toHaveBeenCalled();
+    });
+  });
 });
 

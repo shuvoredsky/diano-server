@@ -130,6 +130,53 @@ describe.skipIf(!isTestDbAvailable)(
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.data)).toBe(true);
     });
+
+    it('should reject setting a section as its own parent or descendant (cycle protection)', async () => {
+      expect(isSectionTableAvailable).toBe(true);
+
+      // 1. Self-parenting rejected
+      const selfRes = await request(app)
+        .patch(`/api/v1/admin/sections/${createdSectionId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ parentId: createdSectionId });
+      expect(selfRes.status).toBe(400);
+      expect(selfRes.body.message).toMatch(/cannot be its own parent/i);
+
+      // 2. Create child section, then try setting child as parent of root -> rejected
+      const childRes = await request(app)
+        .post('/api/v1/admin/sections')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'Hero Child',
+          slug: `hero-child-${Date.now()}`,
+          parentId: createdSectionId,
+          displayOrder: 1,
+          isActive: true,
+        });
+      expect(childRes.status).toBe(201);
+      const childId = childRes.body.data.id as string;
+
+      try {
+        const cycleRes = await request(app)
+          .patch(`/api/v1/admin/sections/${createdSectionId}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ parentId: childId });
+        expect(cycleRes.status).toBe(400);
+        expect(cycleRes.body.message).toMatch(/cyclic hierarchy blocked/i);
+
+        // Also rejected via bulk reorder
+        const reorderCycleRes = await request(app)
+          .patch('/api/v1/admin/sections/reorder')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({
+            items: [{ id: createdSectionId, displayOrder: 1, parentId: childId }],
+          });
+        expect(reorderCycleRes.status).toBe(400);
+        expect(reorderCycleRes.body.message).toMatch(/cyclic hierarchy blocked/i);
+      } finally {
+        await prisma.section.deleteMany({ where: { id: childId } }).catch(() => {});
+      }
+    });
   },
 );
 

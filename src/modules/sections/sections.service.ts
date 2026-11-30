@@ -221,6 +221,20 @@ export class SectionsService {
     items: ReorderSectionItem[],
     actor?: AccessTokenPayload,
   ): Promise<void> {
+    for (const item of items) {
+      if (item.parentId !== undefined && item.parentId !== null) {
+        if (item.parentId === item.id) {
+          throw AppError.badRequest('A section cannot be its own parent');
+        }
+        const descendants = await this.repo.getDescendantIds(item.id);
+        if (descendants.includes(item.parentId)) {
+          throw AppError.badRequest(
+            'Cannot set a descendant section as parent (cyclic hierarchy blocked)',
+          );
+        }
+      }
+    }
+
     await this.repo.reorder(items);
 
     if (actor) {
