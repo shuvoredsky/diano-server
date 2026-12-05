@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate, requirePermission } from '@/middlewares/auth.middleware';
+import { handleUploadSingle } from '@/middlewares/upload.middleware';
 import { bannersController } from './banners.controller';
 
 const bannersRouter = Router();
@@ -9,6 +10,9 @@ bannersRouter.use(authenticate, requirePermission('banner:manage'));
 
 // List banners
 bannersRouter.get('/', bannersController.listBanners);
+
+// Upload banner image (fixed path before /:id)
+bannersRouter.post('/upload-image', handleUploadSingle('image'), bannersController.uploadImage);
 
 // Reorder banners (fixed path before /:id)
 bannersRouter.put('/reorder', bannersController.reorderBanners);

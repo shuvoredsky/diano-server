@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { ApiResponse } from '@/utils/api-response';
+import { AppError } from '@/utils/app-error';
 import { bannersService, type BannersService } from './banners.service';
 import {
   bannerFilterSchema,
@@ -9,6 +10,23 @@ import type { ActorContext } from '@/services/audit.service';
 
 export class BannersController {
   constructor(private readonly service: BannersService = bannersService) {}
+
+  uploadImage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.file) {
+        throw AppError.badRequest('Banner image file is required');
+      }
+      const actor: ActorContext = {
+        userId: req.user?.userId,
+        email: req.user?.email,
+        actorType: 'USER',
+      };
+      const result = await this.service.uploadBannerImage(req.file, actor);
+      ApiResponse.success(res, 'Banner image uploaded successfully', result);
+    } catch (error) {
+      next(error);
+    }
+  };
 
   createBanner = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

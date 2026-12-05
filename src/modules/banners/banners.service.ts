@@ -1,4 +1,5 @@
 import { AppError } from '@/utils/app-error';
+import { validateImageSignature, storageService } from '@/services/storage.service';
 import { auditService, recordAuditSafe, type ActorContext, type IAuditService } from '@/services/audit.service';
 import type { Banner, BannerPlacement } from '@prisma/client';
 import {
@@ -24,6 +25,36 @@ export class BannersService {
     private readonly repo: IBannersRepository = bannersRepository,
     private readonly audit: IAuditService = auditService,
   ) {}
+
+  async uploadBannerImage(
+    file: Express.Multer.File,
+    actor?: ActorContext,
+  ): Promise<{ imageUrl: string }> {
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      throw AppError.badRequest('Banner image file is required');
+    }
+
+    const sig = validateImageSignature(file.buffer);
+    if (!sig.isValid || !sig.mimeType || !['image/jpeg', 'image/png', 'image/webp'].includes(sig.mimeType)) {
+      throw AppError.badRequest('Invalid image file. Only PNG, JPEG, and WebP are allowed for banners.');
+    }
+
+    const uploadRes = await storageService.getAdapter().upload(
+      {
+        buffer: file.buffer,
+        originalname: file.originalname,
+        mimetype: sig.mimeType,
+        size: file.buffer.length,
+      },
+      'banners',
+    );
+
+    await recordAuditSafe(this.audit, actor, 'BANNER_IMAGE_UPLOAD', 'Banner', 'media', {
+      imageUrl: uploadRes.url,
+    });
+
+    return { imageUrl: uploadRes.url };
+  }
 
   async createBanner(input: CreateBannerInput, actor?: ActorContext): Promise<Banner> {
     const validated = createBannerSchema.parse(input);
