@@ -118,6 +118,32 @@ describe('CategoriesService (Unit Tests with Mocked Repository)', () => {
       );
     });
 
+    it('should avoid P2002 collision when a soft-deleted category holds the same slug (BUG-S3-1)', async () => {
+      mockRepo.findBySlugIncludingDeleted = vi
+        .fn()
+        .mockResolvedValueOnce({ id: 'soft-deleted-cat' })
+        .mockResolvedValueOnce(null);
+      vi.spyOn(mockRepo, 'findBySlug').mockResolvedValue(null);
+
+      vi.spyOn(mockRepo, 'create').mockImplementation(async data => ({
+        ...sampleCategory,
+        ...data,
+        id: 'new-cat-3',
+        description: null,
+        image: null,
+        parentId: null,
+        isFeatured: false,
+        isActive: true,
+        sortOrder: 0,
+      }));
+
+      const res = await service.createCategory({ name: 'Cotton' }, mockAdminActor);
+
+      expect(res.slug).toBe('cotton-1');
+      expect(mockRepo.findBySlugIncludingDeleted).toHaveBeenCalledWith('cotton');
+      expect(mockRepo.findBySlugIncludingDeleted).toHaveBeenCalledWith('cotton-1');
+    });
+
     it('should block creation if parent depth is already at max depth', async () => {
       vi.spyOn(mockRepo, 'findById').mockResolvedValue({
         ...sampleCategory,

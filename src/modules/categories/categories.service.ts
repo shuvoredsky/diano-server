@@ -51,7 +51,9 @@ export class CategoriesService {
     let suffix = 1;
 
     while (true) {
-      const existing = await this.repo.findBySlug(candidateSlug);
+      const existing = this.repo.findBySlugIncludingDeleted
+        ? await this.repo.findBySlugIncludingDeleted(candidateSlug)
+        : await this.repo.findBySlug(candidateSlug);
       if (!existing || (currentId && existing.id === currentId)) {
         return candidateSlug;
       }

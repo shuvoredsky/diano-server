@@ -83,6 +83,7 @@ export interface ReorderCategoryItem {
 export interface ICategoriesRepository {
   findById(id: string): Promise<CategoryEntity | null>;
   findBySlug(slug: string): Promise<CategoryEntity | null>;
+  findBySlugIncludingDeleted?(slug: string): Promise<{ id: string } | null>;
   findAll(includeInactive?: boolean): Promise<CategoryEntity[]>;
   create(data: CreateCategoryDto & { slug: string }): Promise<CategoryEntity>;
   update(id: string, data: UpdateCategoryDto): Promise<CategoryEntity>;

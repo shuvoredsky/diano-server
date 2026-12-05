@@ -38,6 +38,13 @@ export class PrismaCategoriesRepository implements ICategoriesRepository {
     }) as Promise<CategoryEntity | null>;
   }
 
+  async findBySlugIncludingDeleted(slug: string): Promise<{ id: string } | null> {
+    return prisma.category.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+  }
+
   async findAll(includeInactive = false): Promise<CategoryEntity[]> {
     const where: Prisma.CategoryWhereInput = {
       deletedAt: null,
@@ -108,11 +115,20 @@ export class PrismaCategoriesRepository implements ICategoriesRepository {
   }
 
   async softDelete(id: string): Promise<CategoryEntity> {
+    const existing = await prisma.category.findUnique({
+      where: { id },
+      select: { slug: true },
+    });
+    const archivedSlug = existing
+      ? `${existing.slug}-deleted-${Date.now()}`
+      : undefined;
+
     return prisma.category.update({
       where: { id },
       data: {
         deletedAt: new Date(),
         isActive: false,
+        ...(archivedSlug ? { slug: archivedSlug } : {}),
       },
     }) as unknown as Promise<CategoryEntity>;
   }
