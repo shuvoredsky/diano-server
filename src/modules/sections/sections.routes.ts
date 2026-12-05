@@ -32,6 +32,12 @@ adminSectionsRouter.patch(
   sectionsController.toggleActive,
 );
 
+adminSectionsRouter.get(
+  '/:id/products',
+  requirePermission('section:read'),
+  sectionsController.getAdminSectionProducts,
+);
+
 adminSectionsRouter.post(
   '/:id/products',
   requirePermission('section:manage'),

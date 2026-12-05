@@ -265,6 +265,21 @@ describe('SectionsService (Unit Tests with Mocked Repository)', () => {
       await service.removeProduct('sec-root', 'prod-1', mockAdminActor);
       expect(mockRepo.removeProduct).toHaveBeenCalledWith('sec-root', 'prod-1');
     });
+
+    it('should return assigned DRAFT and ACTIVE products via getAdminSectionProducts (BUG-S5-1)', async () => {
+      vi.spyOn(mockRepo, 'findById').mockResolvedValue(sampleSection);
+      mockRepo.getAdminSectionProducts = vi.fn().mockResolvedValue({
+        items: [
+          { id: 'prod-draft', name: 'Draft Panjabi', slug: 'draft-panjabi', status: 'DRAFT', sortOrder: 0 },
+        ],
+        total: 1,
+      });
+
+      const res = await service.getAdminSectionProducts('sec-root', 1, 50);
+      expect(res.total).toBe(1);
+      expect(res.items).toHaveLength(1);
+      expect(mockRepo.getAdminSectionProducts).toHaveBeenCalledWith('sec-root', 1, 50);
+    });
   });
 
   describe('public storefront sections', () => {

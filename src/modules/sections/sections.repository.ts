@@ -328,6 +328,66 @@ export class PrismaSectionsRepository implements ISectionsRepository {
     return { items, total };
   }
 
+  async getAdminSectionProducts(
+    sectionId: string,
+    page: number,
+    limit: number,
+  ): Promise<{ items: unknown[]; total: number }> {
+    const skip = (page - 1) * limit;
+
+    const [total, rows] = await Promise.all([
+      prisma.productSection.count({
+        where: {
+          sectionId,
+          product: { deletedAt: null },
+        },
+      }),
+      prisma.productSection.findMany({
+        where: {
+          sectionId,
+          product: { deletedAt: null },
+        },
+        orderBy: [{ sortOrder: 'asc' }],
+        skip,
+        take: limit,
+        include: {
+          product: {
+            include: {
+              category: { select: { id: true, name: true, slug: true } },
+              images: {
+                orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+                select: { id: true, url: true, altText: true, isPrimary: true, sortOrder: true },
+              },
+              variants: {
+                where: { deletedAt: null },
+                orderBy: { price: 'asc' },
+                select: { id: true, sku: true, name: true, price: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const items = rows.map(r => {
+      const p = r.product;
+      const primaryImg = p.images.find(img => img.isPrimary) || p.images[0] || null;
+      return {
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        status: p.status,
+        category: p.category,
+        primaryImage: primaryImg?.url ?? null,
+        sku: p.variants[0]?.sku ?? null,
+        sortOrder: r.sortOrder,
+        variantsCount: p.variants.length,
+      };
+    });
+
+    return { items, total };
+  }
+
   async syncProductSections(productId: string, sectionIds: string[]): Promise<void> {
     await prisma.$transaction(async tx => {
       await tx.productSection.deleteMany({

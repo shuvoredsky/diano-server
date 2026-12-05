@@ -75,6 +75,21 @@ export class SectionsController {
     return ApiResponse.success(res, 'Section products reordered successfully');
   };
 
+  getAdminSectionProducts = async (req: Request, res: Response): Promise<Response> => {
+    const query = sectionProductsQuerySchema.parse(req.query);
+    const result = await this.service.getAdminSectionProducts(
+      req.params.id as string,
+      query.page,
+      query.limit,
+    );
+    return ApiResponse.paginated(
+      res,
+      'Admin section products retrieved successfully',
+      result.items,
+      getPaginationMeta(result.total, result.page, result.limit),
+    );
+  };
+
   // ================= Public Endpoints =================
 
   getPublicSections = async (_req: Request, res: Response): Promise<Response> => {

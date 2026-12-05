@@ -96,6 +96,11 @@ export interface ISectionsRepository {
     page: number,
     limit: number,
   ): Promise<{ items: unknown[]; total: number }>;
+  getAdminSectionProducts?(
+    sectionId: string,
+    page: number,
+    limit: number,
+  ): Promise<{ items: unknown[]; total: number }>;
   syncProductSections(productId: string, sectionIds: string[]): Promise<void>;
 }
 

@@ -296,6 +296,28 @@ export class SectionsService {
     return section;
   }
 
+  async getAdminSectionProducts(
+    sectionId: string,
+    page = 1,
+    limit = 50,
+  ): Promise<{ items: unknown[]; total: number; page: number; limit: number }> {
+    const section = await this.repo.findById(sectionId);
+    if (!section) {
+      throw AppError.notFound('Section not found');
+    }
+
+    const result = this.repo.getAdminSectionProducts
+      ? await this.repo.getAdminSectionProducts(section.id, page, limit)
+      : await this.repo.getSectionProducts(section.id, page, limit);
+
+    return {
+      items: result.items,
+      total: result.total,
+      page,
+      limit,
+    };
+  }
+
   // ================= Product Assignment Operations =================
 
   async assignProducts(
