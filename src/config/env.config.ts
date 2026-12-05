@@ -45,7 +45,8 @@ const envSchema = z.object({
 
   // Rate Limiter
   RATE_LIMIT_WINDOW_MS: z.coerce.number().positive().default(900000),
-  RATE_LIMIT_MAX: z.coerce.number().positive().default(100),
+  RATE_LIMIT_MAX: z.coerce.number().positive().default(600),
+  AUTHENTICATED_RATE_LIMIT_MAX: z.coerce.number().positive().default(1500),
 
   // Business Defaults
   DEFAULT_CURRENCY: z.string().default('BDT'),
