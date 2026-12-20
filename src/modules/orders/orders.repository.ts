@@ -347,8 +347,10 @@ export class OrdersRepository {
       }
 
       // 2. Read-only session verification & payload extraction outside transaction
-      const session = await prisma.checkoutSession.findUnique({
-        where: { id: input.checkoutSessionId },
+      const session = await prisma.checkoutSession.findFirst({
+        where: {
+          OR: [{ id: input.checkoutSessionId }, { sessionId: input.checkoutSessionId }],
+        },
       });
 
       if (!session) {
@@ -450,7 +452,7 @@ export class OrdersRepository {
         async tx => {
           // Re-verify checkout session within transaction to prevent race conditions
           const activeSession = await tx.checkoutSession.findUnique({
-            where: { id: input.checkoutSessionId },
+            where: { id: session.id },
           });
 
           if (!activeSession || activeSession.status === 'CONVERTED') {

@@ -11,7 +11,7 @@ export const authRateLimiter = rateLimit({
   handler: (_req, _res, next) => {
     next(new AppError('Too many authentication attempts. Please try again after 15 minutes.', 429));
   },
-  skip: () => env.NODE_ENV === 'test',
+  skip: () => env.NODE_ENV === 'test' || env.NODE_ENV === 'development',
 });
 
 // Slightly more lenient rate limiter for refresh token endpoint
@@ -23,5 +23,5 @@ export const refreshRateLimiter = rateLimit({
   handler: (_req, _res, next) => {
     next(new AppError('Too many token refresh attempts. Please slow down.', 429));
   },
-  skip: () => env.NODE_ENV === 'test',
+  skip: () => env.NODE_ENV === 'test' || env.NODE_ENV === 'development',
 });

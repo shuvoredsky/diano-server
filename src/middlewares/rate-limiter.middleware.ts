@@ -20,5 +20,5 @@ export const baseRateLimiter = rateLimit({
   handler: (_req, _res, next) => {
     next(new AppError('Too many requests from this IP, please try again later.', 429));
   },
-  skip: () => env.NODE_ENV === 'test',
+  skip: () => env.NODE_ENV === 'test' || env.NODE_ENV === 'development',
 });
